@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cancionero Pro</title>
+    <style>
+        :root {
+            --bg: #ffffff; --text: #111111; --bar: #f1f5f9;
+            --btn-bg: #ffffff; --btn-brd: #cbd5e1; --accent: #2563eb;
+            --chord: #d32f2f;
+        }
+        [data-theme="dark"] {
+            --bg: #0b0b0b; --text: #e2e8f0; --bar: #1a1a1a;
+            --btn-bg: #2d2d2d; --btn-brd: #404040;
+            --chord: #60a5fa;
+        }
+
+        html, body { 
+            width: 100%; margin: 0; padding: 0; 
+            background-color: var(--bg); color: var(--text);
+            font-family: 'Consolas', 'Monaco', monospace;
+            /* Eliminamos overflow-x hidden para permitir scroll si es necesario */
+        }
+
+        .app-bar {
+            position: fixed; top: 0; left: 0; width: 100%; 
+            background: var(--bar); display: flex; align-items: center;
+            border-bottom: 1px solid var(--btn-brd); 
+            z-index: 1000; height: 60px; padding: 0 5px; gap: 4px;
+            overflow-x: auto; scrollbar-width: none;
+        }
+
+        .group { display: flex; gap: 4px; padding: 0 8px; align-items: center; border-right: 1px solid var(--btn-brd); height: 40px; }
+
+        button {
+            padding: 10px 12px; border: 1px solid var(--btn-brd); 
+            background: var(--btn-bg); color: var(--text);
+            border-radius: 6px; cursor: pointer; font-size: 14px;
+            white-space: nowrap; transition: 0.2s;
+        }
+        
+        button.active { background: var(--accent) !important; color: #fff !important; }
+        #save-btn { display: none; background: #16a34a; color: white; }
+        #save-btn.enabled { display: inline-block; }
+
+        /* Contenedor con scroll horizontal */
+        .content-area { 
+            margin-top: 75px; 
+            padding: 20px; 
+            padding-bottom: 90vh;
+            overflow-x: auto; /* PERMITE SCROLL LATERAL */
+            white-space: nowrap; /* EVITA QUE EL TEXTO SALTE DE LÍNEA */
+        }
+        
+        pre { 
+            white-space: pre !important; /* MANTIENE ESPACIOS Y FORMATO */
+            font-size: 18px; line-height: 1.4; margin: 0; outline: none;
+            display: inline-block; 
+            min-width: 100%;
+        }
+        
+        pre.bold-mode { font-weight: bold !important; }
+        .chord { color: var(--chord); font-weight: bold; }
+        .quote { opacity: 0.0; }
+        #speed-val { font-weight: bold; width: 35px; text-align: center; font-size: 14px; }
+    </style>
+</head>
+<body onclick="activarMantenerEncendido()">
+
+<div class="app-bar">
+    <div class="group">
+        <button onclick="document.getElementById('file-input').click()">📁</button>
+        <input type="file" id="file-input" accept=".txt" onchange="handleFileSelect(event)" style="display:none">
+        <button id="edit-btn" onclick="toggleEdit()">✎</button>
+        <button id="save-btn" onclick="saveFile()">💾</button>
+    </div>
+
+    <div class="group">
+        <button onclick="trasponer(-1)">Tono -</button>
+        <button onclick="trasponer(1)">Tono +</button>
+        <button id="not-btn" onclick="toggleNotacion()">Latino</button>
+    </div>
+    
+    <div class="group">
+        <button onclick="stopScroll()">⏹</button>
+        <button onclick="updateScroll(-0.5)">-</button>
+        <span id="speed-val">0</span>
+        <button onclick="updateScroll(0.5)">+</button>
+    </div>
+
+    <div class="group">
+        <button onclick="changeFS(-1)">A-</button>
+        <button onclick="changeFS(1)">A+</button>
+    </div>
+
+    <div class="group" style="border:none">
+        <button id="bold-btn" onclick="toggleBold()">B</button>
+        <button onclick="toggleTheme()">☀️</button>
+        <button onclick="toggleFS()">⛶</button>
+    </div>
+</div>
+
+<div class="content-area">
+    <pre id="song-content" spellcheck="false">G'         D'
+Escribe tus acordes terminando en comilla simple.
+          Em'        C'
+La pantalla no se apagará mientras uses el app.
+
+Escribe tu primera canción......</pre>
+</div>
+
+<!-- Reemplaza tu etiqueta video por esta -->
+<video id="wakeLockVideo" loop playsinline muted autoplay style="display:none;">
+    <source src="data:video/mp4;base64,AAAAHGZ0eXBtcDQyAAAAAG1wNDJpc29tYXZjMQAAABCmbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAABDcAAQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAB0dHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAAQ3AAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAABV21kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAB9AAAAfQAVcQAAAAAAAALWhkbHIAAAAAAAAAAHZpZGVvAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAQVtaW5mAAAAEGRtbmYAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAOFzdGJsAAAAp3N0c2QAAAAAAAAAAQAAAJdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAN/+EAFWdCwA3ZAsTsBEAAAPpAADqYAAXpYhALZAgAABpAAAALc3R0cwAAAAAAAAABAAAAAQAAAfQAAABMc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAAAAAAAAAEAAABMc3RjbwAAAAAAAAABAAAALAAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXIAAAAAAAAAAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABIYW5kQnJha2UgMS4zLjMAAAAkbWRhdGFuY2hvcm5hYmxlX2NvbnRlbnQAAAAnZYiEAtkCAAAH0AAAGkAAAAt" type="video/mp4">
+</video>
+
+
+<script>
+    let fontSize = 18, scrollInterval = null, currentSpeed = 0, wakeLock = null;
+    let modoLatino = false, currentFileName = "cancion.txt";
+    const songContent = document.getElementById('song-content');
+
+    const escalaAm = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const escalaLat = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
+    const latToAmMap = {"Do":"C", "Re":"D", "Mi":"E", "Fa":"F", "Sol":"G", "La":"A", "Si":"B"};
+    const regexAcorde = /(\b[A-Ga-gDoReMiFaSolLaSi][^\s']*)'/g;
+
+    async function activarMantenerEncendido() {
+        if ('wakeLock' in navigator && !wakeLock) {
+            try { wakeLock = await navigator.wakeLock.request('screen'); } catch (err) {}
+        }
+        const v = document.getElementById('wakeLockVideo');
+        if (v && v.paused) v.play().catch(() => {});
+    }
+
+    function resaltar() {
+        if (songContent.contentEditable === "true") return;
+        const text = songContent.innerText;
+        songContent.innerHTML = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(regexAcorde, '<span class="chord">$1</span><span class="quote">\'</span>');
+    }
+
+    function trasponer(semitonos) {
+        setEdit(false);
+        const texto = songContent.innerText;
+        songContent.innerText = texto.replace(regexAcorde, (match, contenido) => {
+            let n = contenido.replace(/^(Do|Re|Mi|Fa|Sol|La|Si)/, m => latToAmMap[m]);
+            return n.replace(/^[A-G][#b]?/, base => {
+                let b = base.replace('Db','C#').replace('Eb','D#').replace('Gb','F#').replace('Ab','G#').replace('Bb','A#');
+                let i = escalaAm.indexOf(b);
+                if (i === -1) return base;
+                let ni = (i + semitonos + 12) % 12;
+                return modoLatino ? escalaLat[ni] : escalaAm[ni];
+            }) + "'";
+        });
+        resaltar();
+    }
+
+    function toggleNotacion() {
+        modoLatino = !modoLatino;
+        document.getElementById('not-btn').innerText = modoLatino ? "Americano" : "Latino";
+        trasponer(0);
+    }
+
+    function setEdit(state) {
+        songContent.contentEditable = state;
+        document.getElementById('edit-btn').classList.toggle('active', state);
+        document.getElementById('save-btn').classList.toggle('enabled', state);
+        if (!state) resaltar();
+        else songContent.innerHTML = songContent.innerText;
+    }
+
+    function toggleEdit() { setEdit(songContent.contentEditable !== "true"); }
+
+    function handleFileSelect(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        currentFileName = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            songContent.innerText = e.target.result;
+            setEdit(false);
+        };
+        reader.readAsText(file);
+    }
+
+    function saveFile() {
+        const blob = new Blob([songContent.innerText], {type: "text/plain"});
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = currentFileName;
+        a.click();
+        setEdit(false);
+    }
+
+    function updateScroll(delta) {
+        activarMantenerEncendido();
+        setEdit(false);
+        currentSpeed = Math.max(0, Math.min(20, currentSpeed + delta));
+        document.getElementById('speed-val').innerText = currentSpeed % 1 === 0 ? currentSpeed : currentSpeed.toFixed(1);
+        clearInterval(scrollInterval);
+        if (currentSpeed > 0) {
+            scrollInterval = setInterval(() => { window.scrollBy(0, 1); }, 100 / currentSpeed);
+        }
+    }
+
+    function stopScroll() { currentSpeed = 0; updateScroll(0); }
+    function changeFS(delta) { fontSize += delta; songContent.style.fontSize = fontSize + "px"; resaltar(); }
+    function toggleBold() { songContent.classList.toggle('bold-mode'); document.getElementById('bold-btn').classList.toggle('active'); }
+    function toggleTheme() { document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
+    function toggleFS() { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }
+
+    async function saveFile() {
+        setEdit(false);
+        const blob = new Blob([songContent.innerText], { type: 'text/plain' });
+        const file = new File([blob], currentFileName, { type: 'text/plain' });
+        try {
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file] });
+            } else {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = currentFileName; a.click();
+            }
+        } catch (e) {}
+    }
+
+    // Al recuperar visibilidad, reactivar WakeLock si existía
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') activarMantenerEncendido();
+    });
+
+    resaltar();
+</script>
+</body>
+</html>
